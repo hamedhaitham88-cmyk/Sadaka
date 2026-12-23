@@ -253,6 +253,7 @@ function pickTjQuiz(oi){if(qzAns!==null)return;qzAns=oi;if(oi===TJ_QUIZ[qzIdx].a
 function nextTjQuiz(){if(qzIdx+1<TJ_QUIZ.length){qzIdx++;qzAns=null;}else{qzIdx=0;qzAns=null;qzScore=0;}render();}
 const go=k=>{T=k;stopMic();render();scrollTo(0,0);},setZ=i=>{az=Object.keys(AZ)[i];render();},setTjTab=i=>{tjTab=i?'quiz':'learn';render();},setTjMod=i=>{tjIdx=i;render();};
 render();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
 </body>
 </html>
