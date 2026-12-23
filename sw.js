@@ -1,5 +1,5 @@
-const CACHE = 'sadaqa-v1';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
+const CACHE = 'sadaqa-v2';
+const ASSETS = ['./', './index.html', './azkar.js', './quran-data.js', './manifest.json', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
   self.skipWaiting();
