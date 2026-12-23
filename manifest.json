@@ -2,6 +2,7 @@
   "id": "./",
   "name": "صدقة — المصحف والتجويد والأذكار",
   "short_name": "صدقة",
+  "description": "تطبيق صدقة للمصحف والتسميع والتجويد والأذكار", 
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
