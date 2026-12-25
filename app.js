@@ -17,6 +17,8 @@ stepW:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>`,
 stepA:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M11 6l-6 6 6 6"/><path d="M18 6l-6 6 6 6"/></svg>`,
 back:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`,
 next:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>`,
+up:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>`,
+down:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`,
 reset:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
 copy:`<svg class="ic sm" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
 edit:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
@@ -29,6 +31,7 @@ menu:`<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></s
 check:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>`,
 x:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
 pin:`<svg class="ic sm" viewBox="0 0 24 24"><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z"/><circle cx="12" cy="11" r="2.2"/></svg>`,
+paper:`<svg class="ic sm" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>`,
 bookmark:`<svg class="ic" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>`,
 prayer:`<svg class="ic" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M6 20v-7a6 6 0 0 1 12 0v7"/><path d="M12 3v4"/></svg>`,
 spark:`<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>`,
@@ -38,22 +41,30 @@ lantern:`<svg width="24" height="38" viewBox="0 0 36 56" fill="none"><line x1="1
 };
 const rosetteHTML=n=>`<span class="rosette"><svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="18" r="13.5" stroke="currentColor" stroke-width="1.3"/><path d="M18 2l2.6 3.6L25 4l.8 4.4L30 10l-1.5 4.2L32 18l-3.5 3.8L30 26l-4.2 1.6L25 32l-4.4-1.6L18 34l-2.6-3.6L11 32l-.8-4.4L6 26l1.5-4.2L4 18l3.5-3.8L6 10l4.2-1.6L11 4l4.4 1.6Z" stroke="currentColor" stroke-width="1"/></svg><span>${arNum(n)}</span></span>`;
 
-let T='home',cs=1,curPg=0,surahPages=[],hideText=false,tarteelWordData=[],revealedMap={},playingKey=E;
-let rec=null,wantRec=false,committedTxt=E,curFinTxt=E,au=null,azCat=null;
-let tjModIdx=null,tjQuiz=null,mSearch=E,mFilter='all',recSearch=E,lastReport=null;
-let sbPhrase='سبحان الله',sbTarget=33,sbCount=0,touchX=0,cityQuery=E;
+const SEBHA_DEF=[
+  ['سبحان الله',33],['الحمد لله',33],['الله أكبر',33],
+  ['لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',100],
+  ['أستغفر الله العظيم وأتوب إليه',100],['سبحان الله وبحمده، سبحان الله العظيم',100],
+  ['لا حول ولا قوة إلا بالله',33],['اللهم صلِّ وسلم على نبينا محمد',100]
+];
 
-let P={};try{P=JSON.parse(localStorage.getItem('sadaqa_v7')||'{}')}catch(e){}
+let T='home',cs=1,curPg=0,surahPages=[],hideText=false,tarteelWordData=[],revealedMap={},playingKey=E;
+let rec=null,wantRec=false,committedTxt=E,curFinTxt=E,au=null,azCat=null,sbIdx=null;
+let tjModIdx=null,tjQuiz=null,mSearch=E,mFilter='all',recSearch=E,lastReport=null,touchX=0,cityQuery=E;
+
+let P={};try{P=JSON.parse(localStorage.getItem('sadaqa_v8')||'{}')}catch(e){}
 if(!P.hifz)P.hifz={};if(!P.cache)P.cache={};if(!P.tf)P.tf={};if(!P.pg)P.pg={};
 if(!P.customAz)P.customAz={};if(!P.customCats)P.customCats=[];if(!P.tjDone)P.tjDone={};
+if(!P.customSb)P.customSb=[];if(!P.sbCnt)P.sbCnt={};
 if(!P.loc)P.loc={type:'city',city:'Cairo',country:'Egypt',label:'القاهرة، مصر',method:5};
-if(!P.set)P.set={font:'IBM Plex Sans Arabic',azSize:19,qSize:23,azBold:false,showReward:true,showTashkeel:true,autoHide:false,tapCard:false,countMode:'down',vibrate:true,rc:0};
+if(!P.set)P.set={font:'IBM Plex Sans Arabic',azSize:19,qSize:23,azBold:false,showReward:true,showTashkeel:true,autoHide:false,tapCard:false,countMode:'down',vibrate:true,paper:true,rc:0};
+if(P.set.paper===undefined)P.set.paper=true;
 const todayStr=()=>new Date().toISOString().slice(0,10);
 if(P.azDate!==todayStr()){P.azDate=todayStr();P.azCnt={};P.wirdDone={};}
 let CT=P.azCnt||{};
 if(P.theme==='dark')document.body.classList.add('dark');
 
-const sv=()=>{P.azDate=todayStr();P.azCnt=CT;try{localStorage.setItem('sadaqa_v7',JSON.stringify(P))}catch(e){}};
+const sv=()=>{P.azDate=todayStr();P.azCnt=CT;try{localStorage.setItem('sadaqa_v8',JSON.stringify(P))}catch(e){}};
 const applyPrefs=()=>{const s=P.set;document.documentElement.style.setProperty('--app-font',`'${s.font}',system-ui,sans-serif`);document.documentElement.style.setProperty('--az-size',s.azSize+'px');document.documentElement.style.setProperty('--az-weight',s.azBold?'700':'500');document.documentElement.style.setProperty('--q-size',s.qSize+'px');};
 applyPrefs();
 
@@ -64,8 +75,19 @@ const chips=(arr,cur,fn)=>`<div class="chips">${arr.map((x,i)=>`<button class="c
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3400)}
 function toggleTheme(){P.theme=document.body.classList.toggle('dark')?'dark':'light';sv();render();}
 
+// ═══ إدارة الأذكار (إضافة + تعديل + حذف + تغيير الترتيب) ═══
 const getAzList=cat=>P.customAz[cat]||(AZ[cat]?AZ[cat]:[]);
 const ensureEditableCat=cat=>{if(!P.customAz[cat])P.customAz[cat]=(AZ[cat]||[]).map(x=>[...x]);};
+function moveAz(cat,idx,dir){
+  ensureEditableCat(cat);
+  const arr=P.customAz[cat],j=idx+dir;
+  if(j<0||j>=arr.length)return;
+  [arr[idx],arr[j]]=[arr[j],arr[idx]];
+  const k1=cat+'_'+idx,k2=cat+'_'+j,v1=CT[k1]||0,v2=CT[k2]||0;
+  if(v2)CT[k1]=v2;else delete CT[k1];
+  if(v1)CT[k2]=v1;else delete CT[k2];
+  sv();render();
+}
 function openAzEdit(cat,idx){
   const list=getAzList(cat),isNew=idx<0,cur=isNew?[E,E,1,E]:list[idx],m=$('#modal');m.classList.add('open');
   m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>${isNew?'إضافة ذكر جديد':'تعديل الذكر'}</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div><div class="sheet-body">
@@ -92,6 +114,33 @@ function createCustomCat(){
   const nm=($('#ncInp').value||E).replace(/['"\\]/g,E).trim();if(!nm)return;
   if(AZ[nm]||P.customCats.includes(nm))return toast('هذا القسم موجود بالفعل');
   P.customCats.push(nm);P.customAz[nm]=[];sv();closeModal();openAzCat(nm);toast('تم إنشاء القسم — أضف أذكارك الآن');
+}
+
+// ═══ المسبحة الحرة المقسّمة ═══
+const getSebhaList=()=>[...SEBHA_DEF,...P.customSb];
+function openNewSebhaModal(){
+  const m=$('#modal');m.classList.add('open');
+  m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>إضافة تسبيحة جديدة</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div>
+  <div class="sub">نص الذكر أو التسبيح</div><input id="sbP" class="inp" style="margin:4px 0 10px" placeholder="مثال: أستغفر الله الذي لا إله إلا هو">
+  <div class="sub">الهدف (اختياري، ٠ لمفتوح)</div><input id="sbT" type="number" min="0" class="inp" style="margin:4px 0 12px" value="33">
+  <button class="btn g" style="width:100%;justify-content:center" onclick="addCustomSebha()">${IC.plus} إضافة</button></div>`;
+}
+function addCustomSebha(){
+  const ph=($('#sbP').value||E).trim(),tg=Math.max(0,Number($('#sbT').value)||0);
+  if(!ph)return toast('يرجى كتابة نص التسبيح');
+  P.customSb.push([ph,tg]);sv();closeModal();sbIdx=getSebhaList().length-1;toast('تمت الإضافة ✓');render();
+}
+
+// ═══ ختمة المصحف ومواقيت الصلاة ═══
+function saveKhatmahMark(){
+  const sObj=getSurah(cs)||getSurah(1),pgObj=surahPages[curPg]||{mPage:1};
+  P.khatmah={sn:sObj.n,name:sObj.name,pgIdx:curPg,mPage:pgObj.mPage};
+  sv();toast(`تم حفظ الموضع: سورة ${sObj.name} · صفحة ${arNum(pgObj.mPage)}`);render();
+}
+async function resumeKhatmah(){
+  if(!P.khatmah)return;const k=P.khatmah;
+  await openSurah(k.sn,true);
+  if(k.pgIdx>=0&&k.pgIdx<surahPages.length){curPg=k.pgIdx;buildPageWords();render();}
 }
 
 const locKey=()=>P.loc.type==='gps'?`${P.loc.lat.toFixed(2)}_${P.loc.lon.toFixed(2)}_${P.loc.method}`:`${P.loc.city}_${P.loc.country}_${P.loc.method}`;
@@ -143,7 +192,7 @@ function getHijriAndRamadan(){
     for(let d=0;d<360;d++){const dt=new Date(now.getTime()+d*86400000),pts=pFmt.formatToParts(dt),m=Number((pts.find(x=>x.type==='month')||{}).value||0),dy=Number((pts.find(x=>x.type==='day')||{}).value||0);if(m===9&&dy===1){daysToRam=d;break;}if(m===9&&d===0){daysToRam=0;break;}}
     let hj=hFmt.format(now);if(!hj.includes('هـ'))hj+=' هـ';
     return{hijri:hj,greg:gFmt.format(now),daysToRam};
-  }catch(e){return{hijri:'١٤ رجب ١٤٤٨ هـ',greg:'٢٤ ديسمبر ٢٠٢٦',daysToRam:46};}
+  }catch(e){return{hijri:'١٥ رجب ١٤٤٨ هـ',greg:'٢٥ ديسمبر ٢٠٢٦',daysToRam:45};}
 }
 
 function getSurah(n){
