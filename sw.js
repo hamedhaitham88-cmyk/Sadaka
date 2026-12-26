@@ -1,14 +1,5 @@
-const CACHE = 'sadaqa-v7';
-const ASSETS = [
-  './',
-  './index.html',
-  './azkar.js',
-  './quran-data.js',
-  './app.js',
-  './speech.js',
-  './ui.js',
-  './manifest.json'
-];
+const CACHE = 'sadaqa-v8';
+const ASSETS = ['./', './index.html', './azkar.js', './quran-data.js', './app.js', './speech.js', './ui.js', './manifest.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
@@ -16,9 +7,7 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
-  );
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 
@@ -33,4 +22,15 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(e.request))
   );
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || './index.html?az=morning';
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) {
+      if ('focus' in c) { c.navigate(target); return c.focus(); }
+    }
+    return clients.openWindow(target);
+  }));
 });
