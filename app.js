@@ -49,6 +49,7 @@ const SEBHA_DEF=[
   ['أستغفر الله العظيم وأتوب إليه',100],['سبحان الله وبحمده، سبحان الله العظيم',100],
   ['لا حول ولا قوة إلا بالله',33],['اللهم صلِّ وسلم على نبينا محمد',100]
 ];
+const SHORT_DHIKRS=['سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ','أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ','لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ','اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَىٰ نَبِيِّنَا مُحَمَّدٍ','لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ','سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَٰهَ إِلَّا اللَّهُ، وَاللَّهُ أَكْبَرُ'];
 
 const OFFLINE_PAGES={};
 Object.keys(OFFLINE_S).forEach(k=>{
@@ -58,19 +59,17 @@ Object.keys(OFFLINE_S).forEach(k=>{
 });
 
 let T='home',curMushafPg=1,qMode='recite',hideText=false,tarteelWordData=[],revealedMap={},playingKey=E;
-let rec=null,wantRec=false,committedTxt=E,curFinTxt=E,auA=null,auB=null,auTimer=null,azCat=null,sbIdx=null;
-let tjModIdx=null,tjQuiz=null,mSearch=E,mFilter='all',recSearch=E,lastReport=null,touchX=0,cityQuery=E,pgLoading=false;
+let rec=null,wantRec=false,committedTxt=E,curFinTxt=E,lastFinalSeg=E,auA=null,auB=null,auTimer=null,azCat=null,sbIdx=null;
+let tjModIdx=null,tjQuiz=null,mSearch=E,recSearch=E,lastReport=null,cityQuery=E,pgLoading=false,recStartGi=0;
 
 let P={};try{P=JSON.parse(localStorage.getItem('sadaqa_v9')||'{}')}catch(e){}
 if(!P.hifz)P.hifz={};if(!P.mPages)P.mPages={};if(!P.surahPg)P.surahPg={};if(!P.tf)P.tf={};
 if(!P.customAz)P.customAz={};if(!P.customCats)P.customCats=[];if(!P.tjDone)P.tjDone={};
 if(!P.customSb)P.customSb=[];if(!P.sbCnt)P.sbCnt={};
 if(!P.loc)P.loc={type:'city',city:'Cairo',country:'Egypt',label:'القاهرة، مصر',method:5};
-if(!P.notif)P.notif={on:false,morning:'06:00',evening:'16:30',sent:{}};
+if(!P.notif)P.notif={on:false,morning:'06:00',evening:'16:30',interval:30,floatInApp:true,sendSys:true,sent:{},lastPing:0};
 if(!P.set)P.set={font:'IBM Plex Sans Arabic',azSize:19,qSize:23,azBold:false,showReward:true,showTashkeel:true,autoHide:false,tapCard:false,countMode:'down',vibrate:true,paper:true,rc:0,rep:1,speed:1,gapless:true,listenReveal:true};
-if(P.set.paper===undefined)P.set.paper=true;
-if(P.set.gapless===undefined)P.set.gapless=true;
-if(P.set.listenReveal===undefined)P.set.listenReveal=true;
+if(P.set.paper===undefined)P.set.paper=true;if(P.set.gapless===undefined)P.set.gapless=true;if(P.set.listenReveal===undefined)P.set.listenReveal=true;
 const todayStr=()=>new Date().toISOString().slice(0,10);
 if(P.azDate!==todayStr()){P.azDate=todayStr();P.azCnt={};P.wirdDone={};}
 let CT=P.azCnt||{};
@@ -87,42 +86,67 @@ const chips=(arr,cur,fn)=>`<div class="chips">${arr.map((x,i)=>`<button class="c
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3400)}
 function toggleTheme(){P.theme=document.body.classList.toggle('dark')?'dark':'light';sv();render();}
 
-// ═══ تنبيهات الأذكار وروابط الفتح السريع ═══
-async function sendAzNotif(type){
+// ═══ تنبيهات الأذكار والإشعارات الدورية العائمة ═══
+function showInAppFloat(txt){
+  if(!P.notif.floatInApp)return;
+  let el=document.getElementById('floatAz');
+  if(!el){el=document.createElement('div');el.id='floatAz';el.style.cssText='position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:680px;background:var(--card);border:1.5px solid var(--gold);border-radius:16px;padding:12px 14px;z-index:45;box-shadow:0 12px 32px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:space-between;gap:10px';document.body.appendChild(el);}
+  el.style.display='flex';
+  el.innerHTML=`<div style="flex:1"><div class="sub" style="color:var(--gold);font-weight:700">تذكير بالذكر</div><b style="font-size:15px">${esc(txt)}</b></div><div style="display:flex;gap:6px"><button class="btn g" style="padding:5px 10px" onclick="document.getElementById('floatAz').style.display='none'">سبّحت ✓</button><button class="btn" style="padding:5px 8px" onclick="document.getElementById('floatAz').style.display='none'">${IC.x}</button></div>`;
+}
+async function pushSysNotif(title,body,url,tag){
   if(!('Notification' in window)||Notification.permission!=='granted')return;
-  const isMorn=type==='morning',title=isMorn?'موعد أذكار الصباح ☀️':'موعد أذكار المساء 🌙';
-  const body=isMorn?'اضغط هنا لفتح أذكار الصباح والبدء في وردك اليومي':'اضغط هنا لفتح أذكار المساء وحصن ليلتك';
-  const url='./index.html?az='+type;
   try{
     const reg=await navigator.serviceWorker?.ready;
-    if(reg&&reg.showNotification){await reg.showNotification(title,{body,icon:'icon-512.png',badge:'icon-512.png',tag:'az-'+type,data:{url}});}
-    else{const n=new Notification(title,{body,icon:'icon-512.png'});n.onclick=()=>{window.focus();openAzCat(isMorn?'أذكار الصباح':'أذكار المساء');};}
+    if(reg&&reg.showNotification){await reg.showNotification(title,{body,icon:'icon-512.png',badge:'icon-512.png',tag:tag||'sadaqa-dhikr',renotify:true,requireInteraction:false,data:{url}});}
+    else{const n=new Notification(title,{body,icon:'icon-512.png'});n.onclick=()=>{window.focus();if(url.includes('morning'))openAzCat('أذكار الصباح');else if(url.includes('evening'))openAzCat('أذكار المساء');else openAzCat('المسبحة الحرة');};}
   }catch(e){}
 }
+function sendAzNotif(type){
+  const isMorn=type==='morning',title=isMorn?'موعد أذكار الصباح':'موعد أذكار المساء';
+  const body=isMorn?'اضغط هنا لفتح أذكار الصباح كاملة':'اضغط هنا لفتح أذكار المساء كاملة';
+  if(P.notif.sendSys)pushSysNotif(title,body,'./index.html?az='+type,'az-'+type);
+  showInAppFloat(body);
+}
+function triggerDhikrPing(){
+  const d=SHORT_DHIKRS[Math.floor(Math.random()*SHORT_DHIKRS.length)];
+  showInAppFloat(d);
+  if(P.notif.sendSys)pushSysNotif('تذكير بذكر الله',d,'./index.html?az=morning','dhikr-ping');
+}
 function checkNotifSchedule(){
-  if(!P.notif.on||!('Notification' in window)||Notification.permission!=='granted')return;
+  if(!P.notif.on)return;
   const now=new Date(),hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),td=todayStr();
   if(hm>=P.notif.morning&&hm<'12:00'&&P.notif.sent.m!==td){P.notif.sent.m=td;sv();sendAzNotif('morning');}
   if(hm>=P.notif.evening&&hm<'22:00'&&P.notif.sent.e!==td){P.notif.sent.e=td;sv();sendAzNotif('evening');}
+  if(P.notif.interval>0){
+    const elapsed=(Date.now()-(P.notif.lastPing||0))/60000;
+    if(elapsed>=P.notif.interval){P.notif.lastPing=Date.now();sv();triggerDhikrPing();}
+  }
 }
 setInterval(checkNotifSchedule,30000);
+
 function openNotifModal(){
   const m=$('#modal');m.classList.add('open');
   const perm=('Notification' in window)?Notification.permission:'unsupported';
-  m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>تنبيهات أذكار الصباح والمساء</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div><div class="sheet-body">
-    <div class="az-reward" style="margin-bottom:12px">عند تفعيل الإشعارات، يصلك تنبيه في الموعد المحدد (وأثناء عمل التطبيق في الخلفية) وبضغطة واحدة عليه تُفتح الأذكار مباشرة. كما يمكنك الضغط مطولاً على أيقونة التطبيق لفتح الصباح أو المساء فوراً.</div>
-    <div class="row" style="margin-bottom:10px"><span class="sub">حالة الإشعارات</span><span class="pill">${perm==='granted'?'مصرّح بها ✓':perm==='denied'?'مرفوضة من الإعدادات':'تحتاج تفعيل'}</span></div>
-    <button class="btn g" style="width:100%;justify-content:center;margin-bottom:12px" onclick="enableNotifs()">${IC.bell} ${P.notif.on?'تحديث / تجربة التنبيه الآن':'تفعيل التنبيهات الآن'}</button>
-    <div class="row" style="margin-bottom:8px"><span class="sub">موعد أذكار الصباح</span><input id="nMorn" type="time" class="inp" style="width:130px" value="${P.notif.morning}" onchange="P.notif.morning=this.value;sv()"></div>
-    <div class="row" style="margin-bottom:12px"><span class="sub">موعد أذكار المساء</span><input id="nEve" type="time" class="inp" style="width:130px" value="${P.notif.evening}" onchange="P.notif.evening=this.value;sv()"></div>
-    <div class="row"><button class="btn" style="flex:1;justify-content:center" onclick="sendAzNotif('morning');toast('تم إرسال تنبيه تجريبي')">تجربة تنبيه الصباح</button><button class="btn" style="flex:1;justify-content:center" onclick="sendAzNotif('evening');toast('تم إرسال تنبيه تجريبي')">تجربة تنبيه المساء</button></div>
+  const tog=(k,lbl)=>`<div class="s-item" style="margin-bottom:7px" onclick="P.notif['${k}']=!P.notif['${k}'];sv();openNotifModal()"><span>${lbl}</span><span class="pill" style="${P.notif[k]?E:'background:var(--card);color:var(--mu)'}">${P.notif[k]?'مفعّل':'معطّل'}</span></div>`;
+  m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>إعدادات إشعارات وتذكير الأذكار</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div><div class="sheet-body">
+    <div class="az-reward" style="margin-bottom:10px">تظهر إشعارات أندرويد المنبثقة (Heads-Up) في أعلى الشاشة أثناء استخدام الهاتف، وبضغطة واحدة عليها تفتح أذكارك مباشرة. (أما الرسم المستمر فوق التطبيقات الأخرى فمتاح في التطبيقات الأصلية فقط لأسباب أمان أندرويد).</div>
+    <div class="row" style="margin-bottom:10px"><span class="sub">إذن إشعارات النظام</span><span class="pill">${perm==='granted'?'مصرّح بها ✓':perm==='denied'?'مرفوضة من الإعدادات':'تحتاج تفعيل'}</span></div>
+    <button class="btn g" style="width:100%;justify-content:center;margin-bottom:12px" onclick="enableNotifs()">${IC.bell} ${P.notif.on?'تحديث / السماح بالإشعارات':'تفعيل إشعارات الأذكار'}</button>
+    ${tog('floatInApp','إظهار بطاقة ذكر عائمة داخل التطبيق')}
+    ${tog('sendSys','إرسال إشعار منبثق على شاشة الهاتف')}
+    <div class="row" style="margin-bottom:8px"><span class="sub">موعد أذكار الصباح</span><input type="time" class="inp" style="width:130px" value="${P.notif.morning}" onchange="P.notif.morning=this.value;sv()"></div>
+    <div class="row" style="margin-bottom:10px"><span class="sub">موعد أذكار المساء</span><input type="time" class="inp" style="width:130px" value="${P.notif.evening}" onchange="P.notif.evening=this.value;sv()"></div>
+    <div class="sub" style="margin-bottom:5px">التذكير الدوري بأذكار قصيرة</div>
+    <div class="chips" style="margin-bottom:10px">${[[0,'إيقاف'],[15,'كل ١٥ د'],[30,'كل ٣٠ د'],[60,'كل ساعة'],[120,'كل ساعتين']].map(([v,l])=>`<button class="chip ${P.notif.interval===v?'on':E}" onclick="P.notif.interval=${v};P.notif.lastPing=Date.now();sv();openNotifModal()">${l}</button>`).join(E)}</div>
+    <div class="row"><button class="btn" style="flex:1;justify-content:center" onclick="sendAzNotif('morning')">تجربة الصباح</button><button class="btn" style="flex:1;justify-content:center" onclick="sendAzNotif('evening')">تجربة المساء</button><button class="btn g" style="flex:1;justify-content:center" onclick="triggerDhikrPing()">ذكر عائم الآن</button></div>
   </div></div>`;
 }
 async function enableNotifs(){
   if(!('Notification' in window))return toast('الإشعارات غير مدعومة في هذا المتصفح');
   const r=await Notification.requestPermission();
-  if(r==='granted'){P.notif.on=true;sv();toast('تم تفعيل التنبيهات ✓');sendAzNotif(new Date().getHours()<15?'morning':'evening');openNotifModal();}
-  else toast('يرجى السماح بالإشعارات من إعدادات التطبيق في الموبايل');
+  if(r==='granted'){P.notif.on=true;P.notif.lastPing=Date.now();sv();toast('تم تفعيل التنبيهات ✓');triggerDhikrPing();openNotifModal();}
+  else toast('يرجى السماح بالإشعارات من إعدادات المتصفح/التطبيق');
 }
 
 // ═══ إدارة الأذكار والترتيب والمسبحة ═══
@@ -159,7 +183,7 @@ const getSebhaList=()=>[...SEBHA_DEF,...P.customSb];
 function openNewSebhaModal(){const m=$('#modal');m.classList.add('open');m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>إضافة تسبيحة جديدة</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div><div class="sub">نص الذكر أو التسبيح</div><input id="sbP" class="inp" style="margin:4px 0 10px" placeholder="مثال: أستغفر الله الذي لا إله إلا هو"><div class="sub">الهدف (٠ لمفتوح)</div><input id="sbT" type="number" min="0" class="inp" style="margin:4px 0 12px" value="33"><button class="btn g" style="width:100%;justify-content:center" onclick="addCustomSebha()">${IC.plus} إضافة</button></div>`;}
 function addCustomSebha(){const ph=($('#sbP').value||E).trim(),tg=Math.max(0,Number($('#sbT').value)||0);if(!ph)return toast('يرجى كتابة نص التسبيح');P.customSb.push([ph,tg]);sv();closeModal();sbIdx=getSebhaList().length-1;toast('تمت الإضافة ✓');render();}
 
-// ═══ محرك صفحات مصحف المدينة الحقيقي (١ إلى ٦٠٤) ═══
+// ═══ محرك صفحات المصحف الكامل (١..٦٠٤) ═══
 const getMushafPage=pg=>P.mPages[pg]||OFFLINE_PAGES[pg]||null;
 async function fetchMushafPage(pg){
   if(getMushafPage(pg))return getMushafPage(pg);
@@ -183,7 +207,7 @@ function buildPageWords(){
 async function openMushafPage(pg,goQ=true){
   pg=Math.max(1,Math.min(604,Number(pg)||1));closeModal();stopMic();stopA();
   if(!getMushafPage(pg)){const ok=await fetchMushafPage(pg);if(!ok){render();return;}}
-  curMushafPg=pg;revealedMap={};lastReport=null;buildPageWords();
+  curMushafPg=pg;recStartGi=0;revealedMap={};lastReport=null;buildPageWords();
   if(goQ)T='quran';render();scrollTo(0,0);
 }
 async function openSurah(n,goQ=true){
@@ -198,11 +222,7 @@ async function openSurah(n,goQ=true){
   }catch(e){toast('تأكد من الاتصال بالإنترنت لفتح هذه السورة');}
 }
 function flipPage(d){const np=curMushafPg+d;if(np>=1&&np<=604)openMushafPage(np,true);}
-function saveKhatmahMark(){
-  const pObj=getMushafPage(curMushafPg);if(!pObj||!pObj.items.length)return;
-  const it=pObj.items[0];P.khatmah={pg:curMushafPg,name:it.sName};sv();
-  toast(`تم حفظ الختمة: صفحة ${arNum(curMushafPg)} (سورة ${it.sName})`);render();
-}
+function saveKhatmahMark(){const pObj=getMushafPage(curMushafPg);if(!pObj||!pObj.items.length)return;P.khatmah={pg:curMushafPg,name:pObj.items[0].sName};sv();toast(`تم حفظ الختمة: صفحة ${arNum(curMushafPg)} (سورة ${pObj.items[0].sName})`);render();}
 function resumeKhatmah(){if(P.khatmah)openMushafPage(P.khatmah.pg||1,true);}
 
 // ═══ مواقيت الصلاة والتاريخ الهجري ═══
