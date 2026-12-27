@@ -16,7 +16,6 @@ function openAzCat(cat){azCat=cat;if(cat==='المسبحة الحرة')sbIdx=nul
 function tapAz(k,t){CT[k]=Math.min(t,(CT[k]||0)+1);if(P.set.vibrate&&navigator.vibrate)try{navigator.vibrate(12)}catch(e){}sv();render();}
 function tapSebhaItem(i){P.sbCnt[i]=(P.sbCnt[i]||0)+1;if(P.set.vibrate&&navigator.vibrate)try{navigator.vibrate(10)}catch(e){}sv();render();}
 function delCustomSebha(i){const cIdx=i-SEBHA_DEF.length;if(cIdx>=0){P.customSb.splice(cIdx,1);delete P.sbCnt[i];sbIdx=null;sv();toast('تم الحذف');render();}}
-function handleSwipe(dx){if(Math.abs(dx)<55)return;if(dx>0)flipPage(1);else flipPage(-1);}
 function switchQMode(){stopMic();stopA();qMode=qMode==='recite'?'listen':'recite';render();}
 
 const ornateBanner=name=>`<div class="orn-banner"><svg viewBox="0 0 600 54" preserveAspectRatio="none"><rect x="2" y="3" width="596" height="48" rx="8" fill="none" stroke="var(--gold)" stroke-width="1.5" stroke-opacity=".75"/><rect x="7" y="7" width="586" height="40" rx="5" fill="var(--gold-soft)" fill-opacity=".35" stroke="var(--gold)" stroke-width="1" stroke-opacity=".45"/><path d="M52 7C66 15 66 39 52 47M548 7C534 15 534 39 548 47" fill="none" stroke="var(--gold)" stroke-width="1.3" stroke-opacity=".7"/><circle cx="28" cy="27" r="13" fill="none" stroke="var(--gold)" stroke-width="1.2"/><circle cx="28" cy="27" r="5" fill="var(--gold)" fill-opacity=".3"/><circle cx="572" cy="27" r="13" fill="none" stroke="var(--gold)" stroke-width="1.2"/><circle cx="572" cy="27" r="5" fill="var(--gold)" fill-opacity=".3"/></svg><div class="orn-banner-txt">سُورَةُ ${esc(name)}</div></div>`;
@@ -50,7 +49,7 @@ function render(){
     ${P.khatmah?`<div class="card" style="background:var(--gold-soft);border-color:rgba(176,130,43,.35)"><div class="row"><div><div class="sub" style="color:var(--gold)">متابعة الختمة</div><b>سورة ${esc(P.khatmah.name)} · صفحة ${arNum(P.khatmah.pg)}</b></div><button class="btn g" onclick="resumeKhatmah()">أكمل القراءة</button></div></div>`:E}
     <div class="stories">${STORIES.map((st,idx)=>`<div class="story" onclick="openStory(${idx})"><div class="story-ring"><div class="story-in">${IC[st.ic]}</div></div><span>${esc(st.label)}</span></div>`).join(E)}</div>
     <div class="wird-hub"><div class="wird-head"><div><h1 style="font-size:21px">${greet}</h1><div class="sub">يومي، أنجزت ${arNum(doneC)} من ${arNum(tasks.length)}</div></div><div class="ring"><svg viewBox="0 0 54 54"><circle class="bg" cx="27" cy="27" r="22"/><circle class="fg" cx="27" cy="27" r="22" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg><span>٪${arNum(pct)}</span></div></div><div class="wird-list">${tasks.map(t=>`<div class="wird-item" onclick="${t.fn}"><div class="wird-l"><div class="wird-ic">${t.ic}</div><div><b style="font-size:14.5px">${esc(t.title)}</b><div class="sub" style="font-size:11.5px">${esc(t.sub)}</div></div></div>${t.done?`<span class="pill">${IC.check}</span>`:`<span class="btn g" style="padding:5px 12px;border-radius:99px">ابدأ الآن</span>`}</div>`).join(E)}</div></div>
-    <h2>الاختصارات السريعة</h2><div class="grid"><div class="tile" onclick="hideText=true;qMode='recite';revealedMap={};go('quran')"><div class="tile-ic">${IC.mic}</div><div><b>التسميع المباشر</b><div class="sub">مصحف ٦٠٤ صفحة وتقرير أخطاء</div></div></div><div class="tile" onclick="openAzCat('المسبحة الحرة')"><div class="tile-ic">${IC.dhikr}</div><div><b>المسبحة الحرة</b><div class="sub">أقسام التسبيح وعداد مخصص</div></div></div></div>`;
+    <h2>الاختصارات السريعة</h2><div class="grid"><div class="tile" onclick="hideText=true;qMode='recite';revealedMap={};go('quran')"><div class="tile-ic">${IC.mic}</div><div><b>التسميع المباشر</b><div class="sub">مصحف ٦٠٤ صفحة وتقرير أخطاء</div></div></div><div class="tile" onclick="openNotifModal()"><div class="tile-ic">${IC.bell}</div><div><b>تذكير الأذكار</b><div class="sub">تنبيهات الصباح والمساء والدوري</div></div></div></div>`;
   }
 
   if(T==='quran'){
@@ -87,7 +86,7 @@ function render(){
       });
       if(sheetOpen)bodyHtml+='</div>';
 
-      h+=`<div class="mushaf-leaf" ontouchstart="touchX=event.touches[0].clientX" ontouchend="handleSwipe(event.changedTouches[0].clientX-touchX)">${bodyHtml}</div>
+      h+=`<div class="mushaf-leaf">${bodyHtml}</div>
       <div class="mushaf-foot-bar">
         <button class="btn" style="padding:5px 11px" ${curMushafPg<=1?'disabled style="opacity:.35"':E} onclick="flipPage(-1)">${IC.back} السابقة</button>
         <span style="cursor:pointer;font-weight:700" onclick="pickTab='page';openSurahModal()">صفحة ${arNum(curMushafPg)} / ٦٠٤</span>
@@ -114,7 +113,7 @@ function render(){
       <button class="t-tool" onclick="revealNextWord()">${IC.stepW}<span>كلمة</span></button>
       <button class="t-tool" onclick="revealNextAyah()">${IC.stepA}<span>آية</span></button>
       ${lastReport&&qMode==='recite'?`<button class="t-tool on" onclick="openReportModal()">${IC.alert}<span>الأخطاء</span></button>`:E}
-      ${hideText?`<button class="t-tool" onclick="revealedMap={};lastReport=null;render()">${IC.reset}</button>`:E}
+      ${hideText?`<button class="t-tool" onclick="revealedMap={};lastReport=null;recStartGi=0;render()">${IC.reset}</button>`:E}
     </div>${fabHtml}</div>`;
   }
 
@@ -205,7 +204,7 @@ function render(){
 }
 
 function arrReset(cat){getAzList(cat).forEach((_,i)=>delete CT[cat+'_'+i]);sv();toast('تم تصفير '+cat);render();}
-const go=k=>{if(k==='adhkar'&&T!=='adhkar')azCat=null;if(k==='tajweed'&&T!=='tajweed'){tjModIdx=null;tjQuiz=null;}T=k;stopMic();stopA();render();scrollTo(0,0);};
+const go=k=>{if(k==='adhkar'&&T!=='adhkar')azCat=null;if(k==='tajweed'&&T!=='tajweed'){tjModIdx=null;tjQuiz=null;}recStartGi=0;T=k;stopMic();stopA();render();scrollTo(0,0);};
 
 (function init(){
   const qp=new URLSearchParams(location.search);
@@ -215,5 +214,5 @@ const go=k=>{if(k==='adhkar'&&T!=='adhkar')azCat=null;if(k==='tajweed'&&T!=='taj
   else{buildPageWords();render();}
   if(!getMushafPage(curMushafPg))fetchMushafPage(curMushafPg).then(ok=>{if(ok){buildPageWords();render();}});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-  checkNotifSchedule();
+  setTimeout(checkNotifSchedule,2000);
 })();
