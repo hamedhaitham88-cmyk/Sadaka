@@ -59,7 +59,7 @@ Object.keys(OFFLINE_S).forEach(k=>{
 });
 
 let T='home',curMushafPg=1,qMode='recite',hideText=false,tarteelWordData=[],revealedMap={},playingKey=E;
-let rec=null,wantRec=false,committedTxt=E,curFinTxt=E,lastFinalSeg=E,auA=null,auB=null,auTimer=null,azCat=null,sbIdx=null;
+let rec=null,wantRec=false,recPaused=false,committedTxt=E,curFinTxt=E,auA=null,auB=null,auTimer=null,azCat=null,sbIdx=null;
 let tjModIdx=null,tjQuiz=null,mSearch=E,recSearch=E,lastReport=null,cityQuery=E,pgLoading=false,recStartGi=0;
 
 let P={};try{P=JSON.parse(localStorage.getItem('sadaqa_v9')||'{}')}catch(e){}
@@ -68,8 +68,9 @@ if(!P.customAz)P.customAz={};if(!P.customCats)P.customCats=[];if(!P.tjDone)P.tjD
 if(!P.customSb)P.customSb=[];if(!P.sbCnt)P.sbCnt={};
 if(!P.loc)P.loc={type:'city',city:'Cairo',country:'Egypt',label:'القاهرة، مصر',method:5};
 if(!P.notif)P.notif={on:false,morning:'06:00',evening:'16:30',interval:30,floatInApp:true,sendSys:true,sent:{},lastPing:0};
-if(!P.set)P.set={font:'IBM Plex Sans Arabic',azSize:19,qSize:23,azBold:false,showReward:true,showTashkeel:true,autoHide:false,tapCard:false,countMode:'down',vibrate:true,paper:true,rc:0,rep:1,speed:1,gapless:true,listenReveal:true};
-if(P.set.paper===undefined)P.set.paper=true;if(P.set.gapless===undefined)P.set.gapless=true;if(P.set.listenReveal===undefined)P.set.listenReveal=true;
+if(!P.set)P.set={font:'IBM Plex Sans Arabic',azSize:19,qSize:23,azBold:false,showReward:true,showTashkeel:true,autoHide:false,tapCard:false,countMode:'down',vibrate:true,paper:true,rc:0,rep:1,speed:1,gapless:true,listenReveal:true,autoJump:true};
+if(P.set.paper===undefined)P.set.paper=true;if(P.set.gapless===undefined)P.set.gapless=true;
+if(P.set.listenReveal===undefined)P.set.listenReveal=true;if(P.set.autoJump===undefined)P.set.autoJump=true;
 const todayStr=()=>new Date().toISOString().slice(0,10);
 if(P.azDate!==todayStr()){P.azDate=todayStr();P.azCnt={};P.wirdDone={};}
 let CT=P.azCnt||{};
@@ -98,30 +99,22 @@ async function pushSysNotif(title,body,url,tag){
   if(!('Notification' in window)||Notification.permission!=='granted')return;
   try{
     const reg=await navigator.serviceWorker?.ready;
-    if(reg&&reg.showNotification){await reg.showNotification(title,{body,icon:'icon-512.png',badge:'icon-512.png',tag:tag||'sadaqa-dhikr',renotify:true,requireInteraction:false,data:{url}});}
+    if(reg&&reg.showNotification){await reg.showNotification(title,{body,icon:'icon-512.png',badge:'icon-512.png',tag:tag||'sadaqa-dhikr',renotify:true,data:{url}});}
     else{const n=new Notification(title,{body,icon:'icon-512.png'});n.onclick=()=>{window.focus();if(url.includes('morning'))openAzCat('أذكار الصباح');else if(url.includes('evening'))openAzCat('أذكار المساء');else openAzCat('المسبحة الحرة');};}
   }catch(e){}
 }
 function sendAzNotif(type){
-  const isMorn=type==='morning',title=isMorn?'موعد أذكار الصباح':'موعد أذكار المساء';
-  const body=isMorn?'اضغط هنا لفتح أذكار الصباح كاملة':'اضغط هنا لفتح أذكار المساء كاملة';
+  const isMorn=type==='morning',title=isMorn?'موعد أذكار الصباح':'موعد أذكار المساء',body=isMorn?'اضغط هنا لفتح أذكار الصباح كاملة':'اضغط هنا لفتح أذكار المساء كاملة';
   if(P.notif.sendSys)pushSysNotif(title,body,'./index.html?az='+type,'az-'+type);
   showInAppFloat(body);
 }
-function triggerDhikrPing(){
-  const d=SHORT_DHIKRS[Math.floor(Math.random()*SHORT_DHIKRS.length)];
-  showInAppFloat(d);
-  if(P.notif.sendSys)pushSysNotif('تذكير بذكر الله',d,'./index.html?az=morning','dhikr-ping');
-}
+function triggerDhikrPing(){const d=SHORT_DHIKRS[Math.floor(Math.random()*SHORT_DHIKRS.length)];showInAppFloat(d);if(P.notif.sendSys)pushSysNotif('تذكير بذكر الله',d,'./index.html?az=morning','dhikr-ping');}
 function checkNotifSchedule(){
   if(!P.notif.on)return;
   const now=new Date(),hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),td=todayStr();
   if(hm>=P.notif.morning&&hm<'12:00'&&P.notif.sent.m!==td){P.notif.sent.m=td;sv();sendAzNotif('morning');}
   if(hm>=P.notif.evening&&hm<'22:00'&&P.notif.sent.e!==td){P.notif.sent.e=td;sv();sendAzNotif('evening');}
-  if(P.notif.interval>0){
-    const elapsed=(Date.now()-(P.notif.lastPing||0))/60000;
-    if(elapsed>=P.notif.interval){P.notif.lastPing=Date.now();sv();triggerDhikrPing();}
-  }
+  if(P.notif.interval>0){const el=(Date.now()-(P.notif.lastPing||0))/60000;if(el>=P.notif.interval){P.notif.lastPing=Date.now();sv();triggerDhikrPing();}}
 }
 setInterval(checkNotifSchedule,30000);
 
@@ -130,7 +123,7 @@ function openNotifModal(){
   const perm=('Notification' in window)?Notification.permission:'unsupported';
   const tog=(k,lbl)=>`<div class="s-item" style="margin-bottom:7px" onclick="P.notif['${k}']=!P.notif['${k}'];sv();openNotifModal()"><span>${lbl}</span><span class="pill" style="${P.notif[k]?E:'background:var(--card);color:var(--mu)'}">${P.notif[k]?'مفعّل':'معطّل'}</span></div>`;
   m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>إعدادات إشعارات وتذكير الأذكار</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div><div class="sheet-body">
-    <div class="az-reward" style="margin-bottom:10px">تظهر إشعارات أندرويد المنبثقة (Heads-Up) في أعلى الشاشة أثناء استخدام الهاتف، وبضغطة واحدة عليها تفتح أذكارك مباشرة. (أما الرسم المستمر فوق التطبيقات الأخرى فمتاح في التطبيقات الأصلية فقط لأسباب أمان أندرويد).</div>
+    <div class="az-reward" style="margin-bottom:10px">تظهر إشعارات أندرويد المنبثقة أعلى الشاشة أثناء استخدام الهاتف، وبضغطة واحدة تفتح أذكارك مباشرة. (أما الرسم المستمر فوق التطبيقات الأخرى فمتاح في التطبيقات الأصلية فقط لأسباب أمان أندرويد).</div>
     <div class="row" style="margin-bottom:10px"><span class="sub">إذن إشعارات النظام</span><span class="pill">${perm==='granted'?'مصرّح بها ✓':perm==='denied'?'مرفوضة من الإعدادات':'تحتاج تفعيل'}</span></div>
     <button class="btn g" style="width:100%;justify-content:center;margin-bottom:12px" onclick="enableNotifs()">${IC.bell} ${P.notif.on?'تحديث / السماح بالإشعارات':'تفعيل إشعارات الأذكار'}</button>
     ${tog('floatInApp','إظهار بطاقة ذكر عائمة داخل التطبيق')}
@@ -183,11 +176,11 @@ const getSebhaList=()=>[...SEBHA_DEF,...P.customSb];
 function openNewSebhaModal(){const m=$('#modal');m.classList.add('open');m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>إضافة تسبيحة جديدة</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div><div class="sub">نص الذكر أو التسبيح</div><input id="sbP" class="inp" style="margin:4px 0 10px" placeholder="مثال: أستغفر الله الذي لا إله إلا هو"><div class="sub">الهدف (٠ لمفتوح)</div><input id="sbT" type="number" min="0" class="inp" style="margin:4px 0 12px" value="33"><button class="btn g" style="width:100%;justify-content:center" onclick="addCustomSebha()">${IC.plus} إضافة</button></div>`;}
 function addCustomSebha(){const ph=($('#sbP').value||E).trim(),tg=Math.max(0,Number($('#sbT').value)||0);if(!ph)return toast('يرجى كتابة نص التسبيح');P.customSb.push([ph,tg]);sv();closeModal();sbIdx=getSebhaList().length-1;toast('تمت الإضافة ✓');render();}
 
-// ═══ محرك صفحات المصحف الكامل (١..٦٠٤) ═══
+// ═══ محرك صفحات المصحف الكامل (١..٦٠٤) وحفظ حالة التسميع المؤقت ═══
 const getMushafPage=pg=>P.mPages[pg]||OFFLINE_PAGES[pg]||null;
 async function fetchMushafPage(pg){
   if(getMushafPage(pg))return getMushafPage(pg);
-  pgLoading=true;render();
+  pgLoading=true;if(!wantRec)render();
   try{
     const res=await fetch(`https://api.alquran.cloud/v1/page/${pg}/quran-uthmani`),d=await res.json();
     if(d.code!==200||!d.data||!d.data.ayahs)throw new Error();
@@ -204,10 +197,21 @@ function buildPageWords(){
   const pObj=getMushafPage(curMushafPg);tarteelWordData=[];if(!pObj)return;
   let gi=0;pObj.items.forEach(it=>{it.txt.trim().split(/\s+/).forEach(tok=>{const forms=makeForms(tok);tarteelWordData.push({gi,sn:it.sn,ai:it.ai,tok,forms,isWord:Boolean(forms[0])});gi++;});});
 }
+function restorePausedForPage(pg){
+  if(P.pausedRecite&&P.pausedRecite.pg===pg){
+    revealedMap={...(P.pausedRecite.revealedMap||{})};
+    lastReport=P.pausedRecite.lastReport||null;
+    recPaused=Object.keys(revealedMap).length>0;
+  }else{revealedMap={};lastReport=null;recPaused=false;}
+}
+function resetRecite(){
+  revealedMap={};lastReport=null;recStartGi=0;recPaused=false;
+  delete P.pausedRecite;sv();render();
+}
 async function openMushafPage(pg,goQ=true){
   pg=Math.max(1,Math.min(604,Number(pg)||1));closeModal();stopMic();stopA();
   if(!getMushafPage(pg)){const ok=await fetchMushafPage(pg);if(!ok){render();return;}}
-  curMushafPg=pg;recStartGi=0;revealedMap={};lastReport=null;buildPageWords();
+  curMushafPg=pg;recStartGi=0;restorePausedForPage(pg);buildPageWords();
   if(goQ)T='quran';render();scrollTo(0,0);
 }
 async function openSurah(n,goQ=true){
@@ -274,5 +278,5 @@ function getHijriAndRamadan(){
     for(let d=0;d<360;d++){const dt=new Date(now.getTime()+d*86400000),pts=pFmt.formatToParts(dt),m=Number((pts.find(x=>x.type==='month')||{}).value||0),dy=Number((pts.find(x=>x.type==='day')||{}).value||0);if(m===9&&dy===1){daysToRam=d;break;}if(m===9&&d===0){daysToRam=0;break;}}
     let hj=hFmt.format(now);if(!hj.includes('هـ'))hj+=' هـ';
     return{hijri:hj,greg:gFmt.format(now),daysToRam};
-  }catch(e){return{hijri:'١٦ رجب ١٤٤٨ هـ',greg:'٢٦ ديسمبر ٢٠٢٦',daysToRam:44};}
+  }catch(e){return{hijri:'١٧ رجب ١٤٤٨ هـ',greg:'٢٧ ديسمبر ٢٠٢٦',daysToRam:43};}
 }
