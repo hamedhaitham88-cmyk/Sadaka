@@ -49,7 +49,7 @@ function render(){
     ${P.khatmah?`<div class="card" style="background:var(--gold-soft);border-color:rgba(176,130,43,.35)"><div class="row"><div><div class="sub" style="color:var(--gold)">متابعة الختمة</div><b>سورة ${esc(P.khatmah.name)} · صفحة ${arNum(P.khatmah.pg)}</b></div><button class="btn g" onclick="resumeKhatmah()">أكمل القراءة</button></div></div>`:E}
     <div class="stories">${STORIES.map((st,idx)=>`<div class="story" onclick="openStory(${idx})"><div class="story-ring"><div class="story-in">${IC[st.ic]}</div></div><span>${esc(st.label)}</span></div>`).join(E)}</div>
     <div class="wird-hub"><div class="wird-head"><div><h1 style="font-size:21px">${greet}</h1><div class="sub">يومي، أنجزت ${arNum(doneC)} من ${arNum(tasks.length)}</div></div><div class="ring"><svg viewBox="0 0 54 54"><circle class="bg" cx="27" cy="27" r="22"/><circle class="fg" cx="27" cy="27" r="22" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg><span>٪${arNum(pct)}</span></div></div><div class="wird-list">${tasks.map(t=>`<div class="wird-item" onclick="${t.fn}"><div class="wird-l"><div class="wird-ic">${t.ic}</div><div><b style="font-size:14.5px">${esc(t.title)}</b><div class="sub" style="font-size:11.5px">${esc(t.sub)}</div></div></div>${t.done?`<span class="pill">${IC.check}</span>`:`<span class="btn g" style="padding:5px 12px;border-radius:99px">ابدأ الآن</span>`}</div>`).join(E)}</div></div>
-    <h2>الاختصارات السريعة</h2><div class="grid"><div class="tile" onclick="hideText=true;qMode='recite';revealedMap={};go('quran')"><div class="tile-ic">${IC.mic}</div><div><b>التسميع المباشر</b><div class="sub">مصحف ٦٠٤ صفحة وتقرير أخطاء</div></div></div><div class="tile" onclick="openNotifModal()"><div class="tile-ic">${IC.bell}</div><div><b>تذكير الأذكار</b><div class="sub">تنبيهات الصباح والمساء والدوري</div></div></div></div>`;
+    <h2>الاختصارات السريعة</h2><div class="grid"><div class="tile" onclick="hideText=true;qMode='recite';resetRecite();go('quran')"><div class="tile-ic">${IC.mic}</div><div><b>التسميع المباشر</b><div class="sub">تعرف تلقائي على السورة والآية</div></div></div><div class="tile" onclick="openNotifModal()"><div class="tile-ic">${IC.bell}</div><div><b>تذكير الأذكار</b><div class="sub">تنبيهات الصباح والمساء والدوري</div></div></div></div>`;
   }
 
   if(T==='quran'){
@@ -99,12 +99,14 @@ function render(){
         <div class="row" style="margin-bottom:6px"><span class="sub">تكرار الآية (${esc(REC[P.set.rc][0])}):</span><div style="display:flex;gap:5px">${[[1,'١×'],[3,'٣×'],[5,'٥×'],[99,'∞']].map(([v,l])=>`<button class="btn ${P.set.rep===v?'g':E}" style="padding:4px 9px" onclick="P.set.rep=${v};sv();render()">${l}</button>`).join(E)}</div></div>
         <div class="row"><span class="sub">السرعة والوصل:</span><div style="display:flex;gap:5px">${[0.85,1,1.15].map(sp=>`<button class="btn ${(P.set.speed||1)===sp?'g':E}" style="padding:4px 9px" onclick="P.set.speed=${sp};if(auA)auA.playbackRate=${sp};sv();render()">${arNum(sp)}×</button>`).join(E)}<button class="btn ${P.set.gapless?'g':E}" style="padding:4px 9px" onclick="P.set.gapless=!P.set.gapless;sv();render()">وصل متصل</button></div></div>
       </div>`;
+    }else if(recPaused&&!wantRec&&Object.keys(revealedMap).length){
+      h+=`<div class="card" style="margin:8px 12px 0"><div class="row"><div><b style="color:var(--em)">التسميع متوقف مؤقتاً</b><div class="sub">${lastReport?`الدقة ٪${arNum(lastReport.pct)} · أخطاء ${arNum(lastReport.mistakes.length)}`:'اضغط الميكروفون للمتابعة من حيث توقفت'}</div></div><div style="display:flex;gap:6px">${lastReport?`<button class="btn" onclick="openReportModal()">${IC.alert} الأخطاء</button>`:E}<button class="btn" onclick="resetRecite()">${IC.reset} من البداية</button></div></div></div>`;
     }else if(lastReport){
       h+=`<div class="card" style="margin:8px 12px 0"><div class="row"><span>دقة التلاوة: <b style="color:var(--em)">٪${arNum(lastReport.pct)}</b> · أخطاء: <b style="color:var(--bad)">${arNum(lastReport.mistakes.length)}</b></span><button class="btn" onclick="openReportModal()">${IC.alert} تقرير الأخطاء</button></div></div>`;
     }
 
     const fabHtml=qMode==='recite'
-      ?`<button class="fab-mic ${wantRec?'rec':E}" onclick="toggleTarteelMic(this)" title="ابدأ التسميع">${IC.mic}</button>`
+      ?`<button class="fab-mic ${wantRec?'rec':E}" onclick="toggleTarteelMic(this)" title="${wantRec?'إيقاف مؤقت':recPaused?'متابعة التسميع':'ابدأ التسميع'}">${IC.mic}</button>`
       :`<button class="fab-mic ${playingKey?'rec':E}" onclick="${playingKey?'stopA()':`playPageItem(${curMushafPg},0)`}" title="تشغيل / إيقاف التلاوة">${playingKey?IC.stop:IC.play}</button>`;
 
     dock=`<div class="tarteel-dock"><div class="tarteel-pill">
@@ -113,7 +115,7 @@ function render(){
       <button class="t-tool" onclick="revealNextWord()">${IC.stepW}<span>كلمة</span></button>
       <button class="t-tool" onclick="revealNextAyah()">${IC.stepA}<span>آية</span></button>
       ${lastReport&&qMode==='recite'?`<button class="t-tool on" onclick="openReportModal()">${IC.alert}<span>الأخطاء</span></button>`:E}
-      ${hideText?`<button class="t-tool" onclick="revealedMap={};lastReport=null;recStartGi=0;render()">${IC.reset}</button>`:E}
+      ${(hideText||Object.keys(revealedMap).length)?`<button class="t-tool" onclick="resetRecite()" title="بدء من جديد">${IC.reset}</button>`:E}
     </div>${fabHtml}</div>`;
   }
 
@@ -208,6 +210,7 @@ const go=k=>{if(k==='adhkar'&&T!=='adhkar')azCat=null;if(k==='tajweed'&&T!=='taj
 
 (function init(){
   const qp=new URLSearchParams(location.search);
+  restorePausedForPage(curMushafPg);
   if(qp.get('az')==='morning')openAzCat('أذكار الصباح');
   else if(qp.get('az')==='evening')openAzCat('أذكار المساء');
   else if(qp.get('tab')==='quran'){T='quran';buildPageWords();render();}
