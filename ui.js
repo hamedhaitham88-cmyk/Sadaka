@@ -133,10 +133,14 @@ function render(){
         <div class="row" style="margin-bottom:6px"><span class="sub">تكرار الآية (${esc(REC[P.set.rc][0])}):</span><div style="display:flex;gap:5px">${[[1,'١×'],[3,'٣×'],[5,'٥×'],[99,'∞']].map(([v,l])=>`<button class="btn ${P.set.rep===v?'g':E}" style="padding:4px 9px" onclick="P.set.rep=${v};sv();render()">${l}</button>`).join(E)}</div></div>
         <div class="row"><span class="sub">السرعة والوصل:</span><div style="display:flex;gap:5px">${[0.85,1,1.15].map(sp=>`<button class="btn ${(P.set.speed||1)===sp?'g':E}" style="padding:4px 9px" onclick="P.set.speed=${sp};if(auA)auA.playbackRate=${sp};sv();render()">${arNum(sp)}×</button>`).join(E)}<button class="btn ${P.set.gapless?'g':E}" style="padding:4px 9px" onclick="P.set.gapless=!P.set.gapless;sv();render()">وصل متصل</button></div></div>
       </div>`;
-    }else if(recPaused&&!wantRec&&Object.keys(revealedMap).length){
-      h+=`<div class="card" style="margin:8px 12px 0"><div class="row"><div><b style="color:var(--em)">التسميع متوقف مؤقتاً</b><div class="sub">${lastReport?`الدقة ٪${arNum(lastReport.pct)} · أخطاء ${arNum(lastReport.mistakes.length)}`:'اضغط المايك للمتابعة من حيث توقفت'}</div></div><div style="display:flex;gap:6px">${lastReport?`<button class="btn" onclick="openReportModal()">${IC.alert} الأخطاء</button>`:E}<button class="btn" onclick="resetRecite()">${IC.reset} من البداية</button></div></div></div>`;
-    }else if(lastReport){
-      h+=`<div class="card" style="margin:8px 12px 0"><div class="row"><span>دقة التلاوة: <b style="color:var(--em)">٪${arNum(lastReport.pct)}</b> · أخطاء: <b style="color:var(--bad)">${arNum(lastReport.mistakes.length)}</b></span><button class="btn" onclick="openReportModal()">${IC.alert} تقرير الأخطاء</button></div></div>`;
+    }else if(!wantRec&&(lastReport||recAudioUrl||recPaused)){
+      h+=`<div class="card" style="margin:8px 12px 0">
+        <div class="row">
+          <div><b style="color:var(--em)">${recPaused?'التسميع متوقف مؤقتاً':'نتيجة التسميع'}</b><div class="sub">${lastReport?`الدقة ٪${arNum(lastReport.pct)} · أخطاء ${arNum(lastReport.mistakes.length)}`:'اضغط الميكروفون للمتابعة'}</div></div>
+          <div style="display:flex;gap:6px">${lastReport?`<button class="btn" onclick="openReportModal()">${IC.alert} الأخطاء</button>`:E}<button class="btn" onclick="resetRecite()">${IC.reset} من البداية</button></div>
+        </div>
+        ${recAudioUrl?`<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)"><div class="sub" style="margin-bottom:4px">اسمع تسجيلك:</div><audio controls src="${recAudioUrl}" style="width:100%;height:36px"></audio></div>`:E}
+      </div>`;
     }
 
     const fabHtml=qMode==='recite'
