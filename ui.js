@@ -1,3 +1,19 @@
+const WIN_MSGS=[
+  'تقبّل الله منك! «أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ»',
+  'بارك الله فيك، أتممت وردك كاملاً — حفظك الله بحفظه المتين',
+  'ما شاء الله! «فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ»',
+  'طوبى لمن واظب على ذكر ربه — جعل الله لك بكل حرف نوراً وبركة'
+];
+
+function showAzCompleteBanner(catName){
+  const msg=WIN_MSGS[Math.floor(Math.random()*WIN_MSGS.length)];
+  showInAppFloat(`أتممت ${catName} بنجاح — ${msg}`);
+  if(P.notif&&P.notif.sendSys&&typeof pushSysNotif==='function'){
+    pushSysNotif(`أتممت ${catName} ✓`,msg,'./index.html?az=morning','az-done');
+  }
+  if(P.set.vibrate&&navigator.vibrate)try{navigator.vibrate([25,60,35]);}catch(e){}
+}
+
 function startModQuiz(mIdx){const mod=TJ_MODS[mIdx];tjQuiz={mode:'mod',mIdx,title:mod.title,qs:mod.quiz,idx:0,ans:null,score:0,wrongMods:[]};render();scrollTo(0,0);}
 function startFinalQuiz(){tjQuiz={mode:'final',mIdx:-1,title:'الاختبار النهائي الشامل في التجويد',qs:TJ_FINAL,idx:0,ans:null,score:0,wrongMods:[]};render();scrollTo(0,0);}
 function pickQuizOpt(oi){
@@ -13,8 +29,26 @@ function nextQuizStep(){
 }
 
 function openAzCat(cat){azCat=cat;if(cat==='المسبحة الحرة')sbIdx=null;T='adhkar';stopMic();stopA();render();scrollTo(0,0);}
-function tapAz(k,t){CT[k]=Math.min(t,(CT[k]||0)+1);if(P.set.vibrate&&navigator.vibrate)try{navigator.vibrate(12)}catch(e){}sv();render();}
-function tapSebhaItem(i){P.sbCnt[i]=(P.sbCnt[i]||0)+1;if(P.set.vibrate&&navigator.vibrate)try{navigator.vibrate(10)}catch(e){}sv();render();}
+function tapAz(k,t){
+  const list=getAzList(azCat);
+  const wasAllDone=list.length>0&&list.every((_,i)=>(CT[azCat+'_'+i]||0)>=list[i][2]);
+  CT[k]=Math.min(t,(CT[k]||0)+1);
+  if(P.set.vibrate&&navigator.vibrate)try{navigator.vibrate(12)}catch(e){}
+  sv();
+  const nowAllDone=list.length>0&&list.every((_,i)=>(CT[azCat+'_'+i]||0)>=list[i][2]);
+  if(!wasAllDone&&nowAllDone)showAzCompleteBanner(azCat);
+  render();
+}
+function tapSebhaItem(i){
+  const sbList=getSebhaList(),defTg=(sbList[i]||sbList[0])[1];
+  const tg=(P.sbTg&&P.sbTg[i]!==undefined)?P.sbTg[i]:defTg;
+  const c=(P.sbCnt[i]||0)+1;
+  P.sbCnt[i]=c;
+  if(P.set.vibrate&&navigator.vibrate)try{navigator.vibrate(tg&&c%tg===0?[25,50,25]:10)}catch(e){}
+  sv();
+  if(tg>0&&c%tg===0)toast(`ما شاء الله! أتممت دورة (${arNum(tg)}) — تقبّل الله`);
+  render();
+}
 function delCustomSebha(i){const cIdx=i-SEBHA_DEF.length;if(cIdx>=0){P.customSb.splice(cIdx,1);delete P.sbCnt[i];sbIdx=null;sv();toast('تم الحذف');render();}}
 function switchQMode(){stopMic();stopA();qMode=qMode==='recite'?'listen':'recite';render();}
 
@@ -100,7 +134,7 @@ function render(){
         <div class="row"><span class="sub">السرعة والوصل:</span><div style="display:flex;gap:5px">${[0.85,1,1.15].map(sp=>`<button class="btn ${(P.set.speed||1)===sp?'g':E}" style="padding:4px 9px" onclick="P.set.speed=${sp};if(auA)auA.playbackRate=${sp};sv();render()">${arNum(sp)}×</button>`).join(E)}<button class="btn ${P.set.gapless?'g':E}" style="padding:4px 9px" onclick="P.set.gapless=!P.set.gapless;sv();render()">وصل متصل</button></div></div>
       </div>`;
     }else if(recPaused&&!wantRec&&Object.keys(revealedMap).length){
-      h+=`<div class="card" style="margin:8px 12px 0"><div class="row"><div><b style="color:var(--em)">التسميع متوقف مؤقتاً</b><div class="sub">${lastReport?`الدقة ٪${arNum(lastReport.pct)} · أخطاء ${arNum(lastReport.mistakes.length)}`:'اضغط الميكروفون للمتابعة من حيث توقفت'}</div></div><div style="display:flex;gap:6px">${lastReport?`<button class="btn" onclick="openReportModal()">${IC.alert} الأخطاء</button>`:E}<button class="btn" onclick="resetRecite()">${IC.reset} من البداية</button></div></div></div>`;
+      h+=`<div class="card" style="margin:8px 12px 0"><div class="row"><div><b style="color:var(--em)">التسميع متوقف مؤقتاً</b><div class="sub">${lastReport?`الدقة ٪${arNum(lastReport.pct)} · أخطاء ${arNum(lastReport.mistakes.length)}`:'اضغط المايك للمتابعة من حيث توقفت'}</div></div><div style="display:flex;gap:6px">${lastReport?`<button class="btn" onclick="openReportModal()">${IC.alert} الأخطاء</button>`:E}<button class="btn" onclick="resetRecite()">${IC.reset} من البداية</button></div></div></div>`;
     }else if(lastReport){
       h+=`<div class="card" style="margin:8px 12px 0"><div class="row"><span>دقة التلاوة: <b style="color:var(--em)">٪${arNum(lastReport.pct)}</b> · أخطاء: <b style="color:var(--bad)">${arNum(lastReport.mistakes.length)}</b></span><button class="btn" onclick="openReportModal()">${IC.alert} تقرير الأخطاء</button></div></div>`;
     }
@@ -149,13 +183,33 @@ function render(){
       }else{
         const [ph,defTg]=sbList[sbIdx]||sbList[0];
         if(!P.sbTg)P.sbTg={};
-        const tg=P.sbTg[sbIdx]!==undefined?P.sbTg[sbIdx]:defTg,c=P.sbCnt[sbIdx]||0,pct=tg?Math.min(100,Math.round(c*100/tg)):100,circ=2*Math.PI*62,off=circ*(1-pct/100);
-        h=`<div class="topbar"><button class="btn" onclick="sbIdx=null;render()">${IC.back} التسبيحات</button><b>المسبحة</b><button class="btn" onclick="P.sbCnt[${sbIdx}]=0;sv();render()">${IC.reset} تصفير</button></div>
+        const tg=P.sbTg[sbIdx]!==undefined?P.sbTg[sbIdx]:defTg,c=P.sbCnt[sbIdx]||0;
+        const rounds=tg?Math.floor(c/tg):0;
+        const curInRound=tg?((c>0&&c%tg===0)?tg:(c%tg)):c;
+        const pct=tg?Math.round(curInRound*100/tg):100;
+        const r=82,circ=2*Math.PI*r,off=circ*(1-pct/100);
+        h=`<div class="topbar"><button class="btn" onclick="sbIdx=null;render()">${IC.back} التسبيحات</button><b>المسبحة الحرة</b><button class="btn" onclick="P.sbCnt[${sbIdx}]=0;sv();render()">${IC.reset} تصفير</button></div>
         <div class="chips">${[33,99,100,1000,0].map(v=>`<button class="chip ${tg===v?'on':E}" onclick="P.sbTg=P.sbTg||{};P.sbTg[${sbIdx}]=${v};sv();render()">${v?`الهدف: ${arNum(v)}`:'مفتوح'}</button>`).join(E)}</div>
-        <div class="card" style="text-align:center;padding:24px 16px"><div style="font-size:20px;font-weight:700;color:var(--em);line-height:1.8;margin-bottom:18px">${esc(ph)}</div>
-        <button class="sebha-btn" onclick="tapSebhaItem(${sbIdx})"><svg viewBox="0 0 140 140"><circle class="bg" cx="70" cy="70" r="62"/><circle class="fg" cx="70" cy="70" r="62" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg><span>${arNum(c)}${tg?`<small>من ${arNum(tg)}</small>`:E}</span></button>
-        <p class="sub" style="margin-top:14px">اضغط على الدائرة للتسبيح</p>
-        ${sbIdx>=SEBHA_DEF.length?`<button class="btn" style="color:var(--bad);margin-top:10px" onclick="delCustomSebha(${sbIdx})">${IC.trash} حذف التسبيحة</button>`:E}</div>`;
+        <div class="sebha-stage">
+          <div class="sebha-phrase">${esc(ph)}</div>
+          <button class="sebha-dial" onclick="tapSebhaItem(${sbIdx})">
+            <svg viewBox="0 0 196 196">
+              <defs><linearGradient id="sbGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="var(--em)"/><stop offset="100%" stop-color="var(--gold)"/></linearGradient></defs>
+              <circle class="ring-bg" cx="98" cy="98" r="${r}"/>
+              <circle class="ring-ticks" cx="98" cy="98" r="92"/>
+              <circle class="ring-fg" cx="98" cy="98" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>
+            </svg>
+            <div class="sebha-center">
+              <div class="sebha-num">${arNum(curInRound)}</div>
+              <div class="sebha-sub">${tg?`من ${arNum(tg)}`:'تسبيح حر'}</div>
+            </div>
+          </button>
+          <div class="sebha-stats">
+            ${tg?`<span class="pill gold">الدورات: ${arNum(rounds)}</span><span class="pill">المتبقي: ${arNum(tg-curInRound)}</span>`:E}
+            <span class="pill">الإجمالي: ${arNum(c)}</span>
+          </div>
+          ${sbIdx>=SEBHA_DEF.length?`<div style="margin-top:12px"><button class="btn" style="color:var(--bad)" onclick="delCustomSebha(${sbIdx})">${IC.trash} حذف التسبيحة</button></div>`:E}
+        </div>`;
       }
     }else{
       const arr=getAzList(azCat),s=P.set;
