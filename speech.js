@@ -1,4 +1,5 @@
 const JUZ_PG=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
+const STOP_W=new Set(['الله','من','في','على','الى','عن','ان','ما','لا','لم','لن','قد','كان','هو','هم','الذين','الذي','التي','قل','يا','ايها','رب','ربنا','عليهم','لهم','بهم','فيها','منها','ولهم','وما','ولا','الا','اذا','ثم','او','بل']);
 const cleanBase=t=>String(t).replace(/[\u064B-\u065F\u06D6-\u06ED\u0640\u06E5\u06E6]/g,E).replace(/ءا/g,'ا').replace(/[ٱأإآ]/g,'ا').replace(/[ؤئء]/g,'ء').replace(/ى/g,'ي').replace(/ة/g,'ه');
 const N=t=>cleanBase(t).replace(/و\u0670/g,'ا').replace(/\u0670/g,E).replace(/[^\u0621-\u064A ]/g,E).trim();
 const phon=w=>w.replace(/ذ/g,'ز').replace(/ث/g,'س').replace(/ظ/g,'ض').replace(/ص/g,'س');
@@ -15,7 +16,6 @@ function makeForms(tok){
   if(/[\u064B\u064C\u064D]/.test(raw))out.push(f1+'ن');
   if(f1==='يايها')out.push('ياايها');
   if(f1==='هؤلاء')out.push('هاولاء');
-  if(f1.startsWith('و')&&f1.length>3)out.push(f1);
   return[...new Set(out.filter(Boolean))];
 }
 
@@ -40,8 +40,8 @@ function alignDetailed(e,s){
     else if(i<n&&j+1<m&&sim(e[i],s[j]+s[j+1])){ok[i]=true;matchedJ[i]=j;i++;j+=2;}
     else if(i+1<n){
       const a0=e[i].forms[0],b0=e[i+1].forms[0];
-      const mergedMatch=simStr(a0+b0,s[j])||(a0.endsWith('ن')&&(simStr(a0.slice(0,-1)+b0,s[j])||simStr(a0.slice(0,-1)+'م'+b0,s[j])));
-      if(mergedMatch){ok[i]=true;ok[i+1]=true;matchedJ[i]=j;matchedJ[i+1]=j;i+=2;j++;}
+      const mm=simStr(a0+b0,s[j])||(a0.endsWith('ن')&&(simStr(a0.slice(0,-1)+b0,s[j])||simStr(a0.slice(0,-1)+'م'+b0,s[j])));
+      if(mm){ok[i]=true;ok[i+1]=true;matchedJ[i]=j;matchedJ[i+1]=j;i+=2;j++;}
       else if(d[i+1][j]>=d[i][j+1])i++;else j++;
     }
     else if(d[i+1][j]>=d[i][j+1])i++;else j++;
@@ -50,7 +50,12 @@ function alignDetailed(e,s){
 }
 
 function setLiveStatus(msg){const lb=$('#liveBar');if(!lb)return;if(!msg){lb.style.display='none';return;}lb.style.display='flex';lb.innerHTML=`${IC.mic}<span>${esc(msg)}</span>`;}
-function stopMic(){wantRec=false;if(rec){try{rec.stop()}catch(e){}rec=null;}document.querySelectorAll('.fab-mic.rec').forEach(b=>b.classList.remove('rec'));setLiveStatus(E);}
+function stopMic(){
+  wantRec=false;
+  if(rec){try{rec.stop()}catch(e){}rec=null;}
+  document.querySelectorAll('.fab-mic.rec').forEach(b=>b.classList.remove('rec'));
+  setLiveStatus(E);
+}
 
 function buildMistakeReport(realWords,okArr,matchedJ,spoken){
   const lastOk=okArr.lastIndexOf(true);if(lastOk<0)return null;
@@ -74,58 +79,165 @@ function savePageProgress(){
   });sv();
 }
 
-function startSpeechSession(btn,realWords,sessionInfo){
+// ═══ البحث والتعرف التلقائي على السورة والآية من تلاوة المستخدم ═══
+let detectBusy=false,advancingPage=false;
+function scoreAyahWords(txt,spoken){
+  const wds=txt.trim().split(/\s+/).map(t=>({forms:makeForms(t)})).filter(x=>x.forms[0]);
+  if(!wds.length)return 0;
+  const {ok}=alignDetailed(wds,spoken.slice(0,Math.min(spoken.length,wds.length+3)));
+  return ok.filter(Boolean).length;
+}
+async function autoDetectAndJump(spoken,sessionInfo){
+  if(detectBusy||spoken.length<3)return;
+  detectBusy=true;
+  setLiveStatus('جارٍ البحث عن السورة والآية…');
+  try{
+    let best=null;
+    const allCached={...OFFLINE_PAGES,...P.mPages};
+    Object.values(allCached).forEach(pObj=>{
+      if(!pObj||!pObj.items)return;
+      pObj.items.forEach(it=>{
+        const sc=scoreAyahWords(it.txt,spoken);
+        const wLen=it.txt.trim().split(/\s+/).length;
+        const minReq=wLen<=2?1:2;
+        if(sc>=minReq&&(!best||sc>best.sc))best={pg:pObj.pg,sn:it.sn,ai:it.ai,sc};
+      });
+    });
+    if(!best||best.sc<2){
+      let cands=[];
+      try{
+        const r=await fetch(`https://api.quran.com/api/v4/search?q=${encodeURIComponent(spoken.slice(0,5).join(' '))}&size=6`);
+        const d=await r.json();
+        if(d&&d.search&&Array.isArray(d.search.results)){
+          cands=d.search.results.map(x=>{const [s,a]=(x.verse_key||'').split(':').map(Number);return{sn:s,ai:a-1,txt:x.text||E};}).filter(x=>x.sn);
+        }
+      }catch(e){}
+      if(!cands.length){
+        const kws=[...spoken].filter(w=>w.length>=4&&!STOP_W.has(w)).sort((a,b)=>b.length-a.length);
+        const kw=kws[0]||spoken.find(w=>w.length>=3);
+        if(kw){
+          try{
+            const r2=await fetch(`https://api.alquran.cloud/v1/search/${encodeURIComponent(kw)}/all/quran-simple-clean`);
+            const d2=await r2.json();
+            if(d2.code===200&&d2.data&&d2.data.matches){
+              cands=d2.data.matches.slice(0,18).map(m=>({sn:m.surah.number,ai:m.numberInSurah-1,txt:m.text}));
+            }
+          }catch(e){}
+        }
+      }
+      for(const c of cands){
+        const sc=scoreAyahWords(c.txt,spoken);
+        if(sc>=2&&(!best||sc>best.sc))best={pg:0,sn:c.sn,ai:c.ai,sc};
+      }
+      if(best&&!best.pg){
+        if(OFFLINE_S[best.sn])best.pg=OFFLINE_S[best.sn].p;
+        else{
+          const r3=await fetch(`https://api.alquran.cloud/v1/ayah/${best.sn}:${best.ai+1}/quran-uthmani`);
+          const d3=await r3.json();
+          if(d3.code===200&&d3.data)best.pg=d3.data.page;
+        }
+      }
+    }
+    if(best&&best.pg&&wantRec){
+      if(!getMushafPage(best.pg))await fetchMushafPage(best.pg);
+      if(getMushafPage(best.pg)&&wantRec){
+        curMushafPg=best.pg;revealedMap={};lastReport=null;buildPageWords();
+        const fWord=tarteelWordData.find(w=>w.sn===best.sn&&w.ai===best.ai&&w.isWord);
+        const startIdx=fWord?fWord.gi:0;
+        sessionInfo.realWords=tarteelWordData.slice(startIdx).filter(w=>w.isWord);
+        sessionInfo.locked=true;
+        toast(`تم التعرف: سورة ${META[best.sn-1][0]} · آية ${arNum(best.ai+1)}`);
+        render();
+        const fab=document.querySelector('.fab-mic');if(fab)fab.classList.add('rec');
+        applyMatchToSession(spoken,sessionInfo);
+      }
+    }
+  }catch(e){}
+  detectBusy=false;
+}
+
+async function advanceRecitePage(spokenAfter,sessionInfo){
+  if(advancingPage||curMushafPg>=604||!wantRec)return;
+  advancingPage=true;
+  savePageProgress();
+  const nextPg=curMushafPg+1;
+  if(!getMushafPage(nextPg))await fetchMushafPage(nextPg);
+  if(getMushafPage(nextPg)&&wantRec){
+    curMushafPg=nextPg;revealedMap={};lastReport=null;recStartGi=0;buildPageWords();
+    sessionInfo.realWords=tarteelWordData.filter(w=>w.isWord);
+    sessionInfo.spokenOffset+=spokenAfter;
+    sessionInfo.locked=true;
+    delete P.pausedRecite;sv();
+    toast(`انتقال تلقائي لصفحة ${arNum(nextPg)}`);
+    render();
+    const fab=document.querySelector('.fab-mic');if(fab)fab.classList.add('rec');
+  }
+  advancingPage=false;
+}
+
+function applyMatchToSession(allSpoken,sessionInfo){
+  const spoken=allSpoken.slice(sessionInfo.spokenOffset);
+  if(!spoken.length)return;
+  const rw=sessionInfo.realWords;
+  const expSlice=rw.slice(0,Math.min(rw.length,spoken.length+10));
+  let {ok,matchedJ}=alignDetailed(expSlice,spoken);
+  const matchedCnt=ok.filter(Boolean).length;
+  if(matchedCnt>0)sessionInfo.locked=true;
+  if(matchedCnt===0&&!sessionInfo.locked&&P.set.autoJump&&spoken.length>=3){
+    autoDetectAndJump(spoken,sessionInfo);
+    return;
+  }
+  const lastOk=ok.lastIndexOf(true);
+  if(lastOk>=0){
+    for(let k=0;k<=lastOk;k++){
+      const w=expSlice[k];
+      if(ok[k]){revealedMap[w.gi]='ok';const el=document.getElementById('mw_'+w.gi);if(el)el.className='mw ok';}
+      else if(k<=lastOk-2){revealedMap[w.gi]='err';const el=document.getElementById('mw_'+w.gi);if(el)el.className='mw err';}
+    }
+    sessionInfo.last={expSlice,ok,matchedJ,spoken};
+    if(expSlice.length===rw.length&&lastOk>=rw.length-1&&curMushafPg<604){
+      advanceRecitePage((matchedJ[lastOk]>=0?matchedJ[lastOk]+1:spoken.length),sessionInfo);
+    }
+  }
+}
+
+function startSpeechSession(btn,sessionInfo){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  curFinTxt=E;lastFinalSeg=E;
+  curFinTxt=E;
   rec=new SR();rec.lang='ar-SA';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=5;
   rec.onaudiostart=()=>setLiveStatus('الميكروفون ثابت ومفتوح — اقرأ باطمئنان…');
-  rec.onspeechstart=()=>setLiveStatus('جارٍ الاستماع وتصحيح التلاوة…');
+  rec.onspeechstart=()=>setLiveStatus('جارٍ الاستماع والتعرف التلقائي…');
   rec.onresult=e=>{
-    let finParts=[],intr=E,altParts=[[],[],[],[]];
+    let finParts=[],intr=E;
     for(let i=0;i<e.results.length;i++){
       const res=e.results[i],tr=(res[0].transcript||E).trim();if(!tr)continue;
-      if(res.isFinal){
-        if(finParts[finParts.length-1]!==tr){
-          finParts.push(tr);
-          for(let a=1;a<Math.min(5,res.length);a++)altParts[a-1].push((res[a].transcript||E).trim());
-        }
-      }else intr+=' '+tr;
+      if(res.isFinal){if(finParts[finParts.length-1]!==tr)finParts.push(tr);}
+      else intr+=' '+tr;
     }
     curFinTxt=finParts.join(' ').trim();
     const fullTxt=(committedTxt+' '+curFinTxt+' '+intr).trim();
     setLiveStatus(fullTxt||'جارٍ الاستماع…');
     let spoken=N(fullTxt).split(/\s+/).filter(Boolean);if(!spoken.length)return;
-    spoken=stripLeadingIntro(spoken,realWords[0]);if(!spoken.length)return;
-    const expSlice=realWords.slice(0,Math.min(realWords.length,spoken.length+10));
-    let {ok,matchedJ}=alignDetailed(expSlice,spoken);
-    altParts.forEach(lst=>{
-      if(!lst.length)return;
-      let altSp=N((committedTxt+' '+lst.join(' ')+' '+intr)).split(/\s+/).filter(Boolean);
-      altSp=stripLeadingIntro(altSp,realWords[0]);
-      if(altSp.length){const ar=alignDetailed(expSlice,altSp);ok=ok.map((v,idx)=>v||ar.ok[idx]);}
-    });
-    const lastOk=ok.lastIndexOf(true);
-    if(lastOk>=0){
-      for(let k=0;k<=lastOk;k++){
-        const w=expSlice[k];
-        if(ok[k]){revealedMap[w.gi]='ok';const el=document.getElementById('mw_'+w.gi);if(el)el.className='mw ok';}
-        else if(k<=lastOk-2){revealedMap[w.gi]='err';const el=document.getElementById('mw_'+w.gi);if(el)el.className='mw err';}
-      }
-      sessionInfo.last={expSlice,ok,matchedJ,spoken};
-    }
+    if(!sessionInfo.locked)spoken=stripLeadingIntro(spoken,sessionInfo.realWords[0]);
+    if(!spoken.length)return;
+    applyMatchToSession(spoken,sessionInfo);
   };
   rec.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;wantRec=false;const m={'not-allowed':'تم رفض إذن الميكروفون.','service-not-allowed':'التعرف الصوتي يتطلب Chrome على رابط HTTPS.','audio-capture':'تعذّر العثور على ميكروفون.','network':'التعرف الصوتي يحتاج اتصالاً بالإنترنت.'};toast(m[e.error]||'تعذّر التسجيل: '+e.error);};
   rec.onend=()=>{
     if(curFinTxt){committedTxt=(committedTxt+' '+curFinTxt).trim();curFinTxt=E;}
     rec=null;
-    if(wantRec){setTimeout(()=>{if(wantRec)startSpeechSession(btn,realWords,sessionInfo);},250);return;}
+    if(wantRec){setTimeout(()=>{if(wantRec)startSpeechSession(btn,sessionInfo);},220);return;}
     btn.classList.remove('rec');setLiveStatus(E);
     if(sessionInfo.last){
       const {expSlice,ok,matchedJ,spoken}=sessionInfo.last,lastOk=ok.lastIndexOf(true);
       for(let k=0;k<=lastOk;k++){revealedMap[expSlice[k].gi]=ok[k]?'ok':'err';}
       lastReport=buildMistakeReport(expSlice,ok,matchedJ,spoken);
-      if(lastReport&&lastReport.mistakes.length)toast(`الدقة ${arNum(lastReport.pct)}% — اضغط "الأخطاء" للمراجعة`);
+      if(lastReport&&lastReport.mistakes.length)toast(`توقف مؤقت (${arNum(lastReport.pct)}%) — اضغط المايك للمتابعة`);
       else if(lastReport)toast('ما شاء الله! تلاوة متقنة ١٠٠٪');
+    }
+    if(Object.keys(revealedMap).length){
+      recPaused=true;
+      P.pausedRecite={pg:curMushafPg,revealedMap:{...revealedMap},lastReport};
     }
     savePageProgress();render();
   };
@@ -139,18 +251,18 @@ async function toggleTarteelMic(btn){
   if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){try{const st=await navigator.mediaDevices.getUserMedia({audio:true});st.getTracks().forEach(t=>t.stop());}catch(err){return toast(location.protocol==='file:'?'الميكروفون محجوب على file:// — افتح عبر HTTPS':'يرجى السماح بإذن الميكروفون');}}
   if(!tarteelWordData.length)buildPageWords();
   let ss=recStartGi>0?recStartGi:tarteelWordData.findIndex(w=>w.isWord&&!revealedMap[w.gi]);
-  if(ss<0||ss>=tarteelWordData.length){revealedMap={};ss=0;recStartGi=0;render();}
+  if(ss<0||ss>=tarteelWordData.length){revealedMap={};ss=0;recStartGi=0;recPaused=false;delete P.pausedRecite;sv();render();}
   const realWords=tarteelWordData.slice(ss).filter(w=>w.isWord);
+  const sessionInfo={realWords,spokenOffset:0,locked:ss>0,last:null};
   committedTxt=E;curFinTxt=E;lastReport=null;wantRec=true;recStartGi=0;
   const fab=document.querySelector('.fab-mic')||btn;fab.classList.add('rec');
-  setLiveStatus('جارٍ فتح الميكروفون…');startSpeechSession(fab,realWords,{last:null});
+  setLiveStatus(ss>0?'متابعة التسميع من حيث توقفت…':'اقرأ أي سورة أو واصل من الصفحة…');
+  startSpeechSession(fab,sessionInfo);
 }
+
 function startReciteFrom(sn,ai){
   const first=tarteelWordData.find(w=>w.sn===sn&&w.ai===ai&&w.isWord);
-  if(first){
-    recStartGi=first.gi;
-    tarteelWordData.filter(w=>w.gi>=first.gi).forEach(w=>delete revealedMap[w.gi]);
-  }
+  if(first){recStartGi=first.gi;tarteelWordData.filter(w=>w.gi>=first.gi).forEach(w=>delete revealedMap[w.gi]);}
   qMode='recite';closeModal();render();
   setTimeout(()=>{const fab=document.querySelector('.fab-mic');if(fab)toggleTarteelMic(fab);},80);
 }
@@ -158,8 +270,9 @@ function startReciteFrom(sn,ai){
 function openReportModal(){if(!lastReport)return;const m=$('#modal');m.classList.add('open');m.innerHTML=`<div class="sheet"><div class="row" style="margin-bottom:10px"><b>تقرير تصحيح التلاوة (الدقة ٪${arNum(lastReport.pct)})</b><button class="btn" onclick="closeModal()">${IC.x} إغلاق</button></div><div class="sheet-body">${lastReport.mistakes.length===0?'<div class="card" style="text-align:center;color:var(--em)"><b>تلاوة صحيحة بالكامل بدون أي أخطاء</b></div>':lastReport.mistakes.map(ms=>`<div class="card" style="padding:12px"><div class="row"><div><span class="sub">الكلمة الصحيحة:</span> <b style="color:var(--em);font-size:18px">${esc(ms.tok)}</b> <span class="pill">${esc(META[ms.sn-1][0])} · آية ${arNum(ms.ai+1)}</span></div><button class="btn g" onclick="playSingleAyah(${ms.sn},${ms.ai})">${IC.vol} استماع</button></div><div class="sub" style="margin-top:6px">ما سُمع منك: <b style="color:var(--bad)">${esc(ms.heard)}</b></div></div>`).join(E)}</div></div>`;}
 function revealNextWord(){if(!hideText){hideText=true;revealedMap={};render();return;}const next=tarteelWordData.find(w=>w.isWord&&!revealedMap[w.gi]);if(!next)return toast('تم كشف الصفحة كاملة');revealedMap[next.gi]='ok';const el=document.getElementById('mw_'+next.gi);if(el)el.className='mw ok';else render();}
 function revealNextAyah(){if(!hideText){hideText=true;revealedMap={};render();return;}const next=tarteelWordData.find(w=>w.isWord&&!revealedMap[w.gi]);if(!next)return toast('تم كشف الصفحة كاملة');tarteelWordData.filter(w=>w.sn===next.sn&&w.ai===next.ai&&w.isWord).forEach(w=>revealedMap[w.gi]='ok');render();}
-function toggleHideMode(){hideText=!hideText;if(hideText){revealedMap={};lastReport=null;recStartGi=0;}render();}
+function toggleHideMode(){hideText=!hideText;if(hideText){resetRecite();}else render();}
 
+// ═══ مشغل الصوت المتصل بدون سكوت ═══
 const ayUrl=(sn,ai,rIdx)=>`https://everyayah.com/data/${REC[rIdx][1]}/${p3(sn)}${p3(ai+1)}.mp3`;
 function stopA(){clearInterval(auTimer);auTimer=null;if(auA){auA.onended=auA.onerror=null;auA.pause();auA=null;}if(auB){auB.onended=auB.onerror=null;auB.pause();auB=null;}speechSynthesis.cancel();if(playingKey){playingKey=E;render();}}
 function playSingleAyah(sn,ai,rIdx=P.set.rc){stopA();playingKey=`${sn}_${ai}_${rIdx}`;render();auA=new Audio(ayUrl(sn,ai,rIdx));auA.playbackRate=P.set.speed||1;auA.onended=()=>{playingKey=E;render();};auA.onerror=()=>{const pObj=getMushafPage(curMushafPg),it=pObj&&pObj.items.find(x=>x.sn===sn&&x.ai===ai);playingKey=E;render();if(it){const sp=new SpeechSynthesisUtterance(ttsText(it.txt));sp.lang='ar-SA';sp.rate=.85;speechSynthesis.speak(sp);}};auA.play().catch(()=>auA.onerror());}
@@ -197,7 +310,7 @@ function openSettings(){
     <div class="grid" style="margin:0 0 12px">${fonts.map(([f,l])=>`<button class="btn ${s.font===f?'g':E}" style="justify-content:center;font-family:'${f}',sans-serif" onclick="updSet('font','${f}')">${l}</button>`).join(E)}</div>
     <div class="row" style="margin-bottom:10px"><span class="sub">حجم خط الأذكار</span><div style="display:flex;gap:6px;align-items:center"><button class="btn" onclick="updSet('azSize',Math.max(15,P.set.azSize-1))">-</button><span class="pill">${arNum(s.azSize)}</span><button class="btn" onclick="updSet('azSize',Math.min(28,P.set.azSize+1))">+</button></div></div>
     <div class="row" style="margin-bottom:12px"><span class="sub">حجم خط المصحف</span><div style="display:flex;gap:6px;align-items:center"><button class="btn" onclick="updSet('qSize',Math.max(18,P.set.qSize-1))">-</button><span class="pill">${arNum(s.qSize)}</span><button class="btn" onclick="updSet('qSize',Math.min(32,P.set.qSize+1))">+</button></div></div>
-    ${tog('paper','ورق المصحف الكريمي المريح')}${tog('gapless','وصل صوت الشيوخ بدون سكوت بين الآيات')}${tog('listenReveal','كشف الآية تلقائياً مع صوت القارئ')}${tog('azBold','خط عريض للأذكار')}${tog('showTashkeel','إظهار التشكيل في الأذكار')}${tog('showReward','إظهار الفضل والمصدر')}${tog('autoHide','إخفاء الذكر تلقائياً بعد تمامه')}${tog('tapCard','الضغط على الكارت كله للعدّ')}${tog('vibrate','اهتزاز لطيف عند العدّ')}
+    ${tog('autoJump','التعرف والانتقال التلقائي للسورة عند القراءة')}${tog('paper','ورق المصحف الكريمي المريح')}${tog('gapless','وصل صوت الشيوخ بدون سكوت بين الآيات')}${tog('listenReveal','كشف الآية تلقائياً مع صوت القارئ')}${tog('azBold','خط عريض للأذكار')}${tog('showTashkeel','إظهار التشكيل في الأذكار')}${tog('showReward','إظهار الفضل والمصدر')}${tog('autoHide','إخفاء الذكر تلقائياً بعد تمامه')}${tog('tapCard','الضغط على الكارت كله للعدّ')}${tog('vibrate','اهتزاز لطيف عند العدّ')}
     <div class="s-item" style="margin-bottom:10px" onclick="updSet('countMode',P.set.countMode==='down'?'up':'down')"><span>نمط العدّاد</span><span class="pill">${s.countMode==='down'?'تنازلي':'تصاعدي'}</span></div>
     <div class="s-item" style="margin-bottom:10px" onclick="openNotifModal()"><span>تنبيهات الأذكار الدورية والصباح/المساء</span><span class="pill">${P.notif.on?'مفعّل':'إعداد'}</span></div>
     <div class="s-item" onclick="openReciterModal()"><span>القارئ: <b>${esc(REC[s.rc][0])}</b></span><span class="pill">تغيير (${arNum(REC.length)})</span></div>
