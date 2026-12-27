@@ -1,4 +1,4 @@
-const CACHE = 'sadaqa-v13';
+const CACHE = 'sadaqa-v14';
 const ASSETS = ['./', './index.html', './azkar.js', './quran-data.js', './app.js', './speech.js', './ui.js', './manifest.json'];
 
 self.addEventListener('install', e => {
